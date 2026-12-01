@@ -58,6 +58,7 @@ type Client struct {
 	HTTP    *http.Client
 }
 
+// Read the current state of the resource.
 func (c *Client) Read[R fhires.IResource](ctx context.Context, id string) (*R, error) {
 	var result R
 	url := result.ResourceType() + "/" + id
@@ -79,6 +80,7 @@ func (c *Client) Read[R fhires.IResource](ctx context.Context, id string) (*R, e
 	return &result, nil
 }
 
+// Read the state of a specific version of the resource.
 func (c *Client) VRead[R fhires.IResource](ctx context.Context, id, vid string) (*R, error) {
 	var result R
 	url := result.ResourceType() + "/" + id + "/_history/" + vid
@@ -93,6 +95,30 @@ func (c *Client) VRead[R fhires.IResource](ctx context.Context, id, vid string) 
 	base := result.GetBaseResource()
 	if base.ID == nil {
 		return nil, errors.New("the response resource has no ID")
+	}
+	if *base.ID != id {
+		return nil, fmt.Errorf("ID mismatch: requested %s, received %s", id, *base.ID)
+	}
+	return &result, nil
+}
+
+// Delete the given resource.
+//
+// The result may be "nil, nil" if the server returned "204 No Content".
+func (c *Client) Delete[R fhires.IResource](ctx context.Context, id string) (*R, error) {
+	var result R
+	url := result.ResourceType() + "/" + id
+	req, err := c.initRequest(ctx, http.MethodDelete, url, nil)
+	if err != nil {
+		return nil, err
+	}
+	err = c.sendRequest(req, &result)
+	if err != nil {
+		return nil, err
+	}
+	base := result.GetBaseResource()
+	if base.ID == nil {
+		return nil, nil
 	}
 	if *base.ID != id {
 		return nil, fmt.Errorf("ID mismatch: requested %s, received %s", id, *base.ID)
@@ -154,7 +180,7 @@ func (c *Client) sendRequest(req *http.Request, result any) error {
 		return formatError(resp)
 	}
 
-	if result != nil {
+	if result != nil && resp.StatusCode != 204 {
 		err = json.UnmarshalRead(resp.Body, result)
 		if err != nil {
 			return fmt.Errorf("parse response body: %w", err)
