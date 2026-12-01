@@ -27,7 +27,7 @@ func (c *Client) Read[R fhires.IResource](ctx context.Context, id string) (*R, e
 	if err != nil {
 		return nil, err
 	}
-	err = c.sendRequest(req, &result)
+	_, err = c.sendRequest(req, &result)
 	if err != nil {
 		return nil, err
 	}
@@ -49,7 +49,7 @@ func (c *Client) VRead[R fhires.IResource](ctx context.Context, id, vid string) 
 	if err != nil {
 		return nil, err
 	}
-	err = c.sendRequest(req, &result)
+	_, err = c.sendRequest(req, &result)
 	if err != nil {
 		return nil, err
 	}
@@ -73,7 +73,7 @@ func (c *Client) Delete[R fhires.IResource](ctx context.Context, id string) (*R,
 	if err != nil {
 		return nil, err
 	}
-	err = c.sendRequest(req, &result)
+	_, err = c.sendRequest(req, &result)
 	if err != nil {
 		return nil, err
 	}
@@ -85,6 +85,24 @@ func (c *Client) Delete[R fhires.IResource](ctx context.Context, id string) (*R,
 		return nil, fmt.Errorf("ID mismatch: requested %s, received %s", id, *base.ID)
 	}
 	return &result, nil
+}
+
+func (c *Client) Update[R fhires.IResource](ctx context.Context, body R) (*Location, error) {
+	base := body.GetBaseResource()
+	if base.ID == nil {
+		return nil, errors.New("resource ID not provided in request")
+	}
+	url := body.ResourceType() + "/" + *base.ID
+	req, err := c.initRequest(ctx, http.MethodPut, url, body)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := c.sendRequest(req, nil)
+	if err != nil {
+		return nil, err
+	}
+	loc := parseLocation(resp.Header.Get("Location"))
+	return loc, nil
 }
 
 func (c *Client) initRequest(
@@ -125,27 +143,27 @@ func (c *Client) initRequest(
 }
 
 // Sends HTTP request and parses the response body into "result".
-func (c *Client) sendRequest(req *http.Request, result any) error {
+func (c *Client) sendRequest(req *http.Request, result any) (*http.Response, error) {
 	httpClient := c.HTTP
 	if httpClient == nil {
 		httpClient = http.DefaultClient
 	}
 	resp, err := httpClient.Do(req)
 	if err != nil {
-		return fmt.Errorf("send HTTP request: %w", err)
+		return nil, fmt.Errorf("send HTTP request: %w", err)
 	}
 	if resp.Body != nil {
 		defer resp.Body.Close() //nolint:errcheck
 	}
 	if resp.StatusCode >= 400 {
-		return formatError(resp)
+		return resp, formatError(resp)
 	}
 
 	if result != nil && resp.StatusCode != 204 {
 		err = json.UnmarshalRead(resp.Body, result)
 		if err != nil {
-			return fmt.Errorf("parse response body: %w", err)
+			return resp, fmt.Errorf("parse response body: %w", err)
 		}
 	}
-	return nil
+	return resp, nil
 }
