@@ -87,6 +87,7 @@ func (c *Client) Delete[R fhires.IResource](ctx context.Context, id string) (*R,
 	return &result, nil
 }
 
+// Update an existing resource by its id (or create it if it is new).
 func (c *Client) Update[R fhires.IResource](ctx context.Context, body R) (*Location, error) {
 	base := body.GetBaseResource()
 	if base.ID == nil {
@@ -94,6 +95,40 @@ func (c *Client) Update[R fhires.IResource](ctx context.Context, body R) (*Locat
 	}
 	url := body.ResourceType() + "/" + *base.ID
 	req, err := c.initRequest(ctx, http.MethodPut, url, body)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := c.sendRequest(req, nil)
+	if err != nil {
+		return nil, err
+	}
+	loc := parseLocation(resp.Header.Get("Location"))
+	return loc, nil
+}
+
+// Update an existing resource by posting a set of changes to it.
+func (c *Client) Patch[R fhires.IResource](ctx context.Context, body R) (*Location, error) {
+	base := body.GetBaseResource()
+	if base.ID == nil {
+		return nil, errors.New("resource ID not provided in request")
+	}
+	url := body.ResourceType() + "/" + *base.ID
+	req, err := c.initRequest(ctx, http.MethodPatch, url, body)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := c.sendRequest(req, nil)
+	if err != nil {
+		return nil, err
+	}
+	loc := parseLocation(resp.Header.Get("Location"))
+	return loc, nil
+}
+
+// Create a new resource with a server assigned ID.
+func (c *Client) Create[R fhires.IResource](ctx context.Context, body R) (*Location, error) {
+	url := body.ResourceType()
+	req, err := c.initRequest(ctx, http.MethodPatch, url, body)
 	if err != nil {
 		return nil, err
 	}
