@@ -60,7 +60,28 @@ type Client struct {
 
 func (c *Client) Read[R fhires.IResource](ctx context.Context, id string) (*R, error) {
 	var result R
-	url := "/" + result.ResourceType() + "/" + id
+	url := result.ResourceType() + "/" + id
+	req, err := c.initRequest(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return nil, err
+	}
+	err = c.sendRequest(req, &result)
+	if err != nil {
+		return nil, err
+	}
+	base := result.GetBaseResource()
+	if base.ID == nil {
+		return nil, errors.New("the response resource has no ID")
+	}
+	if *base.ID != id {
+		return nil, fmt.Errorf("ID mismatch: requested %s, received %s", id, *base.ID)
+	}
+	return &result, nil
+}
+
+func (c *Client) VRead[R fhires.IResource](ctx context.Context, id, vid string) (*R, error) {
+	var result R
+	url := result.ResourceType() + "/" + id + "/_history/" + vid
 	req, err := c.initRequest(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, err
@@ -117,10 +138,7 @@ func (c *Client) initRequest(
 }
 
 // Sends HTTP request and parses the response body into "result".
-func (c *Client) sendRequest(
-	req *http.Request,
-	result any,
-) error {
+func (c *Client) sendRequest(req *http.Request, result any) error {
 	httpClient := c.HTTP
 	if httpClient == nil {
 		httpClient = http.DefaultClient
@@ -136,9 +154,11 @@ func (c *Client) sendRequest(
 		return formatError(resp)
 	}
 
-	err = json.UnmarshalRead(resp.Body, result)
-	if err != nil {
-		return fmt.Errorf("parse response body: %w", err)
+	if result != nil {
+		err = json.UnmarshalRead(resp.Body, result)
+		if err != nil {
+			return fmt.Errorf("parse response body: %w", err)
+		}
 	}
 	return nil
 }
