@@ -1,0 +1,4 @@
+github.com/orsinium-labs/fhires v1.3.2 h1:3WjtBlOUf8jKeHA83O0bNVc1lgkxGP32SqYtnJZNFS0=
+github.com/orsinium-labs/fhires v1.3.2/go.mod h1:w6i6Jw7gNM/2YTlsR8iRGDvnb3ScH4Q3kHW5zM930EY=
+github.com/shopspring/decimal v1.6.0 h1:DcTwjCj4tJPLuGZYsR9W0hyX9pQwMIkdo26Ig1T9xX4=
+github.com/shopspring/decimal v1.6.0/go.mod h1:gawqmDU56v4yIKSwfBSFip1HdCCXN8/+DMd9qYNcwME=
