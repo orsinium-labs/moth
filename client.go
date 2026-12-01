@@ -14,9 +14,20 @@ import (
 )
 
 type Client struct {
-	BaseURL *url.URL
-	Bearer  string
-	HTTP    *http.Client
+	// The base server URL to use for all requests. Required.
+	BaseURL string
+	// HTTP bearer token to use for authentication.
+	//
+	// If not provided, "Authorization" header won't be included in requests.
+	Bearer string
+	// Client to use for all HTTP requests.
+	//
+	// If not provided, [http.DefaultClient] will be used.
+	HTTP *http.Client
+}
+
+func New(baseURL string) Client {
+	return Client{BaseURL: baseURL}
 }
 
 // Read the current state of the resource.
@@ -143,14 +154,15 @@ func (c *Client) Create[R fhires.IResource](ctx context.Context, body R) (*Locat
 func (c *Client) initRequest(
 	ctx context.Context,
 	method string,
-	url string,
+	urlPath string,
 	body fhires.IResource,
 ) (*http.Request, error) {
 	const mime = "application/fhir+json"
 
 	// Format URL and body.
-	if c.BaseURL != nil {
-		url = c.BaseURL.JoinPath(url).String()
+	fullURL := urlPath
+	if c.BaseURL != "" {
+		fullURL, _ = url.JoinPath(c.BaseURL, urlPath)
 	}
 	var bodyReader io.Reader
 	if body != nil {
@@ -161,7 +173,7 @@ func (c *Client) initRequest(
 		bodyReader = bytes.NewReader(rawBody)
 	}
 
-	req, err := http.NewRequestWithContext(ctx, method, url, bodyReader)
+	req, err := http.NewRequestWithContext(ctx, method, fullURL, bodyReader)
 	if err != nil {
 		return nil, fmt.Errorf("prepare HTTP request: %w", err)
 	}
