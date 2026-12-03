@@ -151,6 +151,24 @@ func (c *Client) Create[R fhires.IResource](ctx context.Context, body R) (*Locat
 	return loc, nil
 }
 
+func (c *Client) SearchGet(ctx context.Context, q url.Values) (*fhires.Bundle, error) {
+	var result fhires.Bundle
+	url := result.ResourceType() + "?" + q.Encode()
+	req, err := c.initRequest(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return nil, err
+	}
+	_, err = c.sendRequest(req, &result)
+	if err != nil {
+		return nil, err
+	}
+	base := result.GetBaseResource()
+	if base.ID == nil {
+		return nil, errors.New("the response resource has no ID")
+	}
+	return &result, nil
+}
+
 func (c *Client) initRequest(
 	ctx context.Context,
 	method string,
