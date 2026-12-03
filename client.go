@@ -7,8 +7,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"iter"
 	"net/http"
 	"net/url"
+	"strconv"
 
 	"github.com/orsinium-labs/fhires/fhires"
 )
@@ -151,6 +153,42 @@ func (c *Client) Create[R fhires.IResource](ctx context.Context, body R) (*Locat
 	return loc, nil
 }
 
+func (c *Client) List[R fhires.IResource](ctx context.Context, q url.Values) iter.Seq2[*R, error] {
+	q = q.Clone()
+	offset, _ := strconv.Atoi(q.Get("_offset"))
+	return func(yield func(*R, error) bool) {
+		for {
+			bundle, err := c.SearchGet(ctx, q)
+			if err != nil {
+				yield(nil, err)
+				return
+			}
+			if len(bundle.Entry) == 0 {
+				return
+			}
+			offset += len(bundle.Entry)
+			q.Set("_offset", strconv.Itoa(offset))
+			for _, entry := range bundle.Entry {
+				res, ok := entry.Resource.Value.(R)
+				if !ok {
+					rt := entry.Resource.Value.ResourceType()
+					err := fmt.Errorf("unexpected resource type: %s", rt)
+					if !yield(nil, err) {
+						return
+					}
+					continue
+				}
+				if !yield(&res, nil) {
+					return
+				}
+			}
+			if unwrapOrDefault(bundle.Total) == offset {
+				return
+			}
+		}
+	}
+}
+
 func (c *Client) SearchGet(ctx context.Context, q url.Values) (*fhires.Bundle, error) {
 	var result fhires.Bundle
 	url := result.ResourceType() + "?" + q.Encode()
@@ -231,4 +269,12 @@ func (c *Client) sendRequest(req *http.Request, result any) (*http.Response, err
 		}
 	}
 	return resp, nil
+}
+
+func unwrapOrDefault[T any](v *T) T {
+	if v != nil {
+		return *v
+	}
+	var def T
+	return def
 }
