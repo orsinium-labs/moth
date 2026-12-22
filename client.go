@@ -252,18 +252,18 @@ func getNextPageURL(b fhires.Bundle) string {
 }
 
 func (c *Client) Search[R fhires.IResource](ctx context.Context, q url.Values) (*fhires.Bundle, error) {
-	var def R
-	url := def.ResourceType() + "/_search"
-
 	var err error
 	var req *http.Request
+	var def R
 	if c.GetSearch {
+		url := def.ResourceType()
 		req, err = c.initRequest(ctx, http.MethodGet, url, nil)
 		if err != nil {
 			return nil, err
 		}
 		req.URL.RawQuery = q.Encode()
 	} else {
+		url := def.ResourceType() + "/_search"
 		req, err = c.initRequest(ctx, http.MethodPost, url, nil)
 		if err != nil {
 			return nil, err
