@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"iter"
+	"maps"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -26,6 +27,8 @@ type Client struct {
 	//
 	// If not provided, [http.DefaultClient] will be used.
 	HTTP *http.Client
+	// Extra HTTP headers to set in all outgoing requests.
+	Headers http.Header
 
 	// Use GET instead of POST for search requests.
 	GetSearch bool
@@ -276,6 +279,7 @@ func (c *Client) initRequest(
 	if body != nil {
 		req.Header.Set("Content-Type", mime)
 	}
+	maps.Copy(req.Header, c.Headers)
 	return req, nil
 }
 
