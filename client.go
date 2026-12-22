@@ -11,10 +11,14 @@ import (
 	"maps"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strconv"
+	"strings"
 
 	"github.com/orsinium-labs/fhires/fhires"
 )
+
+var rexID = regexp.MustCompile(`[A-Za-z0-9\-\.]{1,64}`)
 
 type Client struct {
 	// The base server URL to use for all requests. Required.
@@ -40,6 +44,10 @@ func New(baseURL string) Client {
 
 // Read the current state of the resource.
 func (c *Client) Read[R fhires.IResource](ctx context.Context, id string) (*R, error) {
+	err := validateID(id)
+	if err != nil {
+		return nil, err
+	}
 	var result R
 	url := result.ResourceType() + "/" + id
 	req, err := c.initRequest(ctx, http.MethodGet, url, nil)
@@ -62,6 +70,10 @@ func (c *Client) Read[R fhires.IResource](ctx context.Context, id string) (*R, e
 
 // Read the state of a specific version of the resource.
 func (c *Client) VRead[R fhires.IResource](ctx context.Context, id, vid string) (*R, error) {
+	err := validateID(id)
+	if err != nil {
+		return nil, err
+	}
 	var result R
 	url := result.ResourceType() + "/" + id + "/_history/" + vid
 	req, err := c.initRequest(ctx, http.MethodGet, url, nil)
@@ -86,6 +98,10 @@ func (c *Client) VRead[R fhires.IResource](ctx context.Context, id, vid string) 
 //
 // The result may be "nil, nil" if the server returned "204 No Content".
 func (c *Client) Delete[R fhires.IResource](ctx context.Context, id string) (*R, error) {
+	err := validateID(id)
+	if err != nil {
+		return nil, err
+	}
 	var result R
 	url := result.ResourceType() + "/" + id
 	req, err := c.initRequest(ctx, http.MethodDelete, url, nil)
@@ -112,6 +128,10 @@ func (c *Client) Update[R fhires.IResource](ctx context.Context, body R) (*Locat
 	if base.ID == nil {
 		return nil, errors.New("resource ID not provided in request")
 	}
+	err := validateID(*base.ID)
+	if err != nil {
+		return nil, err
+	}
 	url := body.ResourceType() + "/" + *base.ID
 	req, err := c.initRequest(ctx, http.MethodPut, url, body)
 	if err != nil {
@@ -130,6 +150,10 @@ func (c *Client) Patch[R fhires.IResource](ctx context.Context, body R) (*Locati
 	base := body.GetBaseResource()
 	if base.ID == nil {
 		return nil, errors.New("resource ID not provided in request")
+	}
+	err := validateID(*base.ID)
+	if err != nil {
+		return nil, err
 	}
 	url := body.ResourceType() + "/" + *base.ID
 	req, err := c.initRequest(ctx, http.MethodPatch, url, body)
@@ -248,11 +272,16 @@ func (c *Client) initRequest(
 ) (*http.Request, error) {
 	const mime = "application/fhir+json"
 
-	// Format URL and body.
-	fullURL := urlPath
-	if c.BaseURL != "" {
-		fullURL, _ = url.JoinPath(c.BaseURL, urlPath)
+	// Format URL.
+	if c.BaseURL == "" || !strings.HasPrefix(c.BaseURL, "http") {
+		return nil, errors.New("Client.BaseURL is required")
 	}
+	fullURL, err := url.JoinPath(c.BaseURL, urlPath)
+	if err != nil {
+		return nil, fmt.Errorf("failed to form full URL: %w", err)
+	}
+
+	// Format body.
 	var bodyReader io.Reader
 	if body != nil {
 		rawBody, err := json.Marshal(body)
@@ -311,4 +340,11 @@ func unwrapOrDefault[T any](v *T) T {
 	}
 	var def T
 	return def
+}
+
+func validateID(id string) error {
+	if !rexID.MatchString(id) || id == "." || id == ".." {
+		return errors.New("invalid ID")
+	}
+	return nil
 }
