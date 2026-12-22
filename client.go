@@ -213,14 +213,27 @@ func (c *Client) List[R fhires.IResource](ctx context.Context, q url.Values) ite
 
 // Fetch the next page of search results for the given bundle.
 func (c *Client) NextPage(ctx context.Context, b fhires.Bundle) (*fhires.Bundle, error) {
-	url := getNextPageURL(b)
-	if url == "" {
+	// Format URL.
+	fullURL := getNextPageURL(b)
+	if fullURL == "" {
 		return nil, nil
 	}
-	req, err := c.initRequest(ctx, http.MethodGet, url, nil)
-	if err != nil {
-		return nil, err
+	if !strings.HasPrefix(fullURL, "http://") && !strings.HasPrefix(fullURL, "https://") {
+		var err error
+		fullURL, err = url.JoinPath(c.BaseURL, fullURL)
+		if err != nil {
+			return nil, fmt.Errorf("form full URL: %w", err)
+		}
 	}
+
+	// Prepare request.
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, fullURL, nil)
+	if err != nil {
+		return nil, fmt.Errorf("prepare HTTP request: %w", err)
+	}
+	c.setHeaders(req, false)
+
+	// Send request.
 	var result fhires.Bundle
 	_, err = c.sendRequest(req, &result)
 	if err != nil {
@@ -245,13 +258,13 @@ func (c *Client) Search[R fhires.IResource](ctx context.Context, q url.Values) (
 	var err error
 	var req *http.Request
 	if c.GetSearch {
-		req, err := c.initRequest(ctx, http.MethodGet, url, nil)
+		req, err = c.initRequest(ctx, http.MethodGet, url, nil)
 		if err != nil {
 			return nil, err
 		}
 		req.URL.RawQuery = q.Encode()
 	} else {
-		req, err := c.initRequest(ctx, http.MethodPost, url, nil)
+		req, err = c.initRequest(ctx, http.MethodPost, url, nil)
 		if err != nil {
 			return nil, err
 		}
@@ -273,15 +286,13 @@ func (c *Client) initRequest(
 	urlPath string,
 	body fhires.IResource,
 ) (*http.Request, error) {
-	const mime = "application/fhir+json"
-
 	// Format URL.
 	if c.BaseURL == "" || !strings.HasPrefix(c.BaseURL, "http") {
 		return nil, errors.New("Client.BaseURL is required")
 	}
 	fullURL, err := url.JoinPath(c.BaseURL, urlPath)
 	if err != nil {
-		return nil, fmt.Errorf("failed to form full URL: %w", err)
+		return nil, fmt.Errorf("form full URL: %w", err)
 	}
 
 	// Format body.
@@ -298,17 +309,21 @@ func (c *Client) initRequest(
 	if err != nil {
 		return nil, fmt.Errorf("prepare HTTP request: %w", err)
 	}
+	c.setHeaders(req, body != nil)
+	return req, nil
+}
 
-	// Set headers.
+func (c *Client) setHeaders(req *http.Request, hasBody bool) {
+	const mime = "application/fhir+json"
+
 	req.Header.Set("Accept", mime)
 	if c.Bearer != "" {
 		req.Header.Set("Authorization", "Bearer "+c.Bearer)
 	}
-	if body != nil {
+	if hasBody {
 		req.Header.Set("Content-Type", mime)
 	}
 	maps.Copy(req.Header, c.Headers)
-	return req, nil
 }
 
 // Sends HTTP request and parses the response body into "result".
