@@ -26,6 +26,9 @@ type Client struct {
 	//
 	// If not provided, [http.DefaultClient] will be used.
 	HTTP *http.Client
+
+	// Use GET instead of POST for search requests.
+	GetSearch bool
 }
 
 func New(baseURL string) Client {
@@ -153,12 +156,16 @@ func (c *Client) Create[R fhires.IResource](ctx context.Context, body R) (*Locat
 	return loc, nil
 }
 
+// Iterate over all records returned by a search.
+//
+// For more control over fetching the records (to access other fields in a bundle
+// to handle rate limits, or to fetch pages concurrently), use [Client.Search] directly.
 func (c *Client) List[R fhires.IResource](ctx context.Context, q url.Values) iter.Seq2[*R, error] {
 	q = q.Clone()
 	offset, _ := strconv.Atoi(q.Get("_offset"))
 	return func(yield func(*R, error) bool) {
 		for {
-			bundle, err := c.SearchGet(ctx, q)
+			bundle, err := c.Search(ctx, q)
 			if err != nil {
 				yield(nil, err)
 				return
@@ -189,13 +196,40 @@ func (c *Client) List[R fhires.IResource](ctx context.Context, q url.Values) ite
 	}
 }
 
-func (c *Client) SearchGet(ctx context.Context, q url.Values) (*fhires.Bundle, error) {
+func (c *Client) Search(ctx context.Context, q url.Values) (*fhires.Bundle, error) {
+	if c.GetSearch {
+		return c.searchGet(ctx, q)
+	} else {
+		return c.searchPost(ctx, q)
+	}
+}
+
+func (c *Client) searchGet(ctx context.Context, q url.Values) (*fhires.Bundle, error) {
 	var result fhires.Bundle
 	url := result.ResourceType() + "?" + q.Encode()
 	req, err := c.initRequest(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, err
 	}
+	_, err = c.sendRequest(req, &result)
+	if err != nil {
+		return nil, err
+	}
+	base := result.GetBaseResource()
+	if base.ID == nil {
+		return nil, errors.New("the response resource has no ID")
+	}
+	return &result, nil
+}
+
+func (c *Client) searchPost(ctx context.Context, q url.Values) (*fhires.Bundle, error) {
+	var result fhires.Bundle
+	url := result.ResourceType()
+	req, err := c.initRequest(ctx, http.MethodPost, url, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Body = io.NopCloser(bytes.NewReader([]byte(q.Encode())))
 	_, err = c.sendRequest(req, &result)
 	if err != nil {
 		return nil, err
