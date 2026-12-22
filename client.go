@@ -168,7 +168,7 @@ func (c *Client) List[R fhires.IResource](ctx context.Context, q url.Values) ite
 	offset, _ := strconv.Atoi(q.Get("_offset"))
 	return func(yield func(*R, error) bool) {
 		for {
-			bundle, err := c.Search(ctx, q)
+			bundle, err := c.Search[R](ctx, q)
 			if err != nil {
 				yield(nil, err)
 				return
@@ -199,21 +199,23 @@ func (c *Client) List[R fhires.IResource](ctx context.Context, q url.Values) ite
 	}
 }
 
-func (c *Client) Search(ctx context.Context, q url.Values) (*fhires.Bundle, error) {
+func (c *Client) Search[R fhires.IResource](ctx context.Context, q url.Values) (*fhires.Bundle, error) {
 	if c.GetSearch {
-		return c.searchGet(ctx, q)
+		return c.searchGet[R](ctx, q)
 	} else {
-		return c.searchPost(ctx, q)
+		return c.searchPost[R](ctx, q)
 	}
 }
 
-func (c *Client) searchGet(ctx context.Context, q url.Values) (*fhires.Bundle, error) {
-	var result fhires.Bundle
-	url := result.ResourceType() + "?" + q.Encode()
+func (c *Client) searchGet[R fhires.IResource](ctx context.Context, q url.Values) (*fhires.Bundle, error) {
+	var def R
+	url := def.ResourceType() + "/_search"
 	req, err := c.initRequest(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, err
 	}
+	req.URL.RawQuery = q.Encode()
+	var result fhires.Bundle
 	_, err = c.sendRequest(req, &result)
 	if err != nil {
 		return nil, err
@@ -221,14 +223,16 @@ func (c *Client) searchGet(ctx context.Context, q url.Values) (*fhires.Bundle, e
 	return &result, nil
 }
 
-func (c *Client) searchPost(ctx context.Context, q url.Values) (*fhires.Bundle, error) {
-	var result fhires.Bundle
-	url := result.ResourceType()
+func (c *Client) searchPost[R fhires.IResource](ctx context.Context, q url.Values) (*fhires.Bundle, error) {
+	var def R
+	url := def.ResourceType() + "/_search"
 	req, err := c.initRequest(ctx, http.MethodPost, url, nil)
 	if err != nil {
 		return nil, err
 	}
 	req.Body = io.NopCloser(bytes.NewReader([]byte(q.Encode())))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	var result fhires.Bundle
 	_, err = c.sendRequest(req, &result)
 	if err != nil {
 		return nil, err
