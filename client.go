@@ -147,7 +147,7 @@ func (c *Client) Patch[R fhires.IResource](ctx context.Context, body R) (*Locati
 // Create a new resource with a server assigned ID.
 func (c *Client) Create[R fhires.IResource](ctx context.Context, body R) (*Location, error) {
 	url := body.ResourceType()
-	req, err := c.initRequest(ctx, http.MethodPatch, url, body)
+	req, err := c.initRequest(ctx, http.MethodPost, url, body)
 	if err != nil {
 		return nil, err
 	}
