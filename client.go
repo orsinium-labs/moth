@@ -12,7 +12,6 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
-	"strconv"
 	"strings"
 
 	"github.com/orsinium-labs/fhires/fhires"
@@ -183,11 +182,9 @@ func (c *Client) Create[R fhires.IResource](ctx context.Context, body R) (*Locat
 // For more control over fetching the records (to access other fields in a bundle
 // to handle rate limits, or to fetch pages concurrently), use [Client.Search] directly.
 func (c *Client) List[R fhires.IResource](ctx context.Context, q url.Values) iter.Seq2[*R, error] {
-	q = q.Clone()
-	offset, _ := strconv.Atoi(q.Get("_offset"))
 	return func(yield func(*R, error) bool) {
+		bundle, err := c.Search[R](ctx, q)
 		for {
-			bundle, err := c.Search[R](ctx, q)
 			if err != nil {
 				yield(nil, err)
 				return
@@ -195,8 +192,6 @@ func (c *Client) List[R fhires.IResource](ctx context.Context, q url.Values) ite
 			if len(bundle.Entry) == 0 {
 				return
 			}
-			offset += len(bundle.Entry)
-			q.Set("_offset", strconv.Itoa(offset))
 			for _, entry := range bundle.Entry {
 				res, ok := entry.Resource.Value.(R)
 				if !ok {
@@ -211,11 +206,36 @@ func (c *Client) List[R fhires.IResource](ctx context.Context, q url.Values) ite
 					return
 				}
 			}
-			if unwrapOrDefault(bundle.Total) == offset {
-				return
-			}
+			bundle, err = c.NextPage(ctx, *bundle)
 		}
 	}
+}
+
+// Fetch the next page of search results for the given bundle.
+func (c *Client) NextPage(ctx context.Context, b fhires.Bundle) (*fhires.Bundle, error) {
+	url := getNextPageURL(b)
+	if url == "" {
+		return nil, nil
+	}
+	req, err := c.initRequest(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return nil, err
+	}
+	var result fhires.Bundle
+	_, err = c.sendRequest(req, &result)
+	if err != nil {
+		return nil, err
+	}
+	return &result, nil
+}
+
+func getNextPageURL(b fhires.Bundle) string {
+	for _, link := range b.Link {
+		if link.Relation == fhires.LinkRelationTypesNext {
+			return link.URL
+		}
+	}
+	return ""
 }
 
 func (c *Client) Search[R fhires.IResource](ctx context.Context, q url.Values) (*fhires.Bundle, error) {
@@ -315,14 +335,6 @@ func (c *Client) sendRequest(req *http.Request, result any) (*http.Response, err
 		}
 	}
 	return resp, nil
-}
-
-func unwrapOrDefault[T any](v *T) T {
-	if v != nil {
-		return *v
-	}
-	var def T
-	return def
 }
 
 func validateID(id string) error {
