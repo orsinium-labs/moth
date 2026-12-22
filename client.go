@@ -189,7 +189,7 @@ func (c *Client) List[R fhires.IResource](ctx context.Context, q url.Values) ite
 				yield(nil, err)
 				return
 			}
-			if len(bundle.Entry) == 0 {
+			if bundle == nil || len(bundle.Entry) == 0 {
 				return
 			}
 			for _, entry := range bundle.Entry {
