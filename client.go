@@ -219,38 +219,26 @@ func (c *Client) List[R fhires.IResource](ctx context.Context, q url.Values) ite
 }
 
 func (c *Client) Search[R fhires.IResource](ctx context.Context, q url.Values) (*fhires.Bundle, error) {
+	var def R
+	url := def.ResourceType() + "/_search"
+
+	var err error
+	var req *http.Request
 	if c.GetSearch {
-		return c.searchGet[R](ctx, q)
+		req, err := c.initRequest(ctx, http.MethodGet, url, nil)
+		if err != nil {
+			return nil, err
+		}
+		req.URL.RawQuery = q.Encode()
 	} else {
-		return c.searchPost[R](ctx, q)
+		req, err := c.initRequest(ctx, http.MethodPost, url, nil)
+		if err != nil {
+			return nil, err
+		}
+		req.Body = io.NopCloser(bytes.NewReader([]byte(q.Encode())))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	}
-}
 
-func (c *Client) searchGet[R fhires.IResource](ctx context.Context, q url.Values) (*fhires.Bundle, error) {
-	var def R
-	url := def.ResourceType() + "/_search"
-	req, err := c.initRequest(ctx, http.MethodGet, url, nil)
-	if err != nil {
-		return nil, err
-	}
-	req.URL.RawQuery = q.Encode()
-	var result fhires.Bundle
-	_, err = c.sendRequest(req, &result)
-	if err != nil {
-		return nil, err
-	}
-	return &result, nil
-}
-
-func (c *Client) searchPost[R fhires.IResource](ctx context.Context, q url.Values) (*fhires.Bundle, error) {
-	var def R
-	url := def.ResourceType() + "/_search"
-	req, err := c.initRequest(ctx, http.MethodPost, url, nil)
-	if err != nil {
-		return nil, err
-	}
-	req.Body = io.NopCloser(bytes.NewReader([]byte(q.Encode())))
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	var result fhires.Bundle
 	_, err = c.sendRequest(req, &result)
 	if err != nil {
