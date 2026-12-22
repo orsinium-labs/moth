@@ -140,16 +140,13 @@ func (c *Client) Update[R fhires.IResource](ctx context.Context, body R) (*Locat
 }
 
 // Update an existing resource by posting a set of changes to it.
-func (c *Client) Patch[R fhires.IResource](ctx context.Context, body fhires.Parameters) (*Location, error) {
-	base := body.GetBaseResource()
-	if base.ID == nil {
-		return nil, errors.New("resource ID not provided in request")
-	}
-	err := validateID(*base.ID)
+func (c *Client) Patch[R fhires.IResource](ctx context.Context, id string, body fhires.Parameters) (*Location, error) {
+	err := validateID(id)
 	if err != nil {
 		return nil, err
 	}
-	url := body.ResourceType() + "/" + *base.ID
+	var def R
+	url := def.ResourceType() + "/" + id
 	req, err := c.initRequest(ctx, http.MethodPatch, url, body)
 	if err != nil {
 		return nil, err
