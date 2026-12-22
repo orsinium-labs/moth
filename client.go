@@ -17,7 +17,7 @@ import (
 	"github.com/orsinium-labs/fhires/fhires"
 )
 
-var rexID = regexp.MustCompile(`[A-Za-z0-9\-\.]{1,64}`)
+var rexID = regexp.MustCompile(`^[A-Za-z0-9\-\.]{1,64}$`)
 
 type Client struct {
 	// The base server URL to use for all requests. Required.
