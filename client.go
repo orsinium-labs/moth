@@ -97,29 +97,24 @@ func (c *Client) VRead[R fhires.IResource](ctx context.Context, id, vid string) 
 // Delete the given resource.
 //
 // The result may be "nil, nil" if the server returned "204 No Content".
-func (c *Client) Delete[R fhires.IResource](ctx context.Context, id string) (*R, error) {
+func (c *Client) Delete[R fhires.IResource](ctx context.Context, id string) (fhires.IResource, error) {
 	err := validateID(id)
 	if err != nil {
 		return nil, err
 	}
-	var result R
-	url := result.ResourceType() + "/" + id
+	var def R
+	url := def.ResourceType() + "/" + id
 	req, err := c.initRequest(ctx, http.MethodDelete, url, nil)
 	if err != nil {
 		return nil, err
 	}
+
+	var result fhires.AnyResource
 	_, err = c.sendRequest(req, &result)
 	if err != nil {
 		return nil, err
 	}
-	base := result.GetBaseResource()
-	if base.ID == nil {
-		return nil, nil
-	}
-	if *base.ID != id {
-		return nil, fmt.Errorf("ID mismatch: requested %s, received %s", id, *base.ID)
-	}
-	return &result, nil
+	return result.Value, nil
 }
 
 // Update an existing resource by its id (or create it if it is new).
