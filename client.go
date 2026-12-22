@@ -218,10 +218,6 @@ func (c *Client) searchGet(ctx context.Context, q url.Values) (*fhires.Bundle, e
 	if err != nil {
 		return nil, err
 	}
-	base := result.GetBaseResource()
-	if base.ID == nil {
-		return nil, errors.New("the response resource has no ID")
-	}
 	return &result, nil
 }
 
@@ -236,10 +232,6 @@ func (c *Client) searchPost(ctx context.Context, q url.Values) (*fhires.Bundle, 
 	_, err = c.sendRequest(req, &result)
 	if err != nil {
 		return nil, err
-	}
-	base := result.GetBaseResource()
-	if base.ID == nil {
-		return nil, errors.New("the response resource has no ID")
 	}
 	return &result, nil
 }
